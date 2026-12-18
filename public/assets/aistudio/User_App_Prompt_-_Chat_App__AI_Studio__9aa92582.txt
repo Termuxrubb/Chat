@@ -1,0 +1,93 @@
+User App Prompt - Chat App
+
+Copy everything under the heading “Prompt” into Google AI Studio (Build mode).
+
+Prompt
+
+Build a mobile-first, WhatsApp-style text chat web app called “ChatApp” (the name must be read from Firestore config, see Remote Config). Stack: React + Vite + Tailwind CSS + Firebase (Authentication with Google, Firestore). No Firebase Storage, no paid services. The project must be a clean standard Vite project (package.json, vite.config, src folder) so it can be pushed to GitHub and wrapped with Capacitor later. This is the USER app only. An admin app will be built separately and will use the same Firebase project.
+
+All visible text in the app must be in English only. No Hindi words anywhere.
+
+1. Firebase setup
+
+- Create src/firebase.js with a clearly marked placeholder firebaseConfig object that I will replace with my own keys. Initialize Auth, Firestore with offline persistence.
+- Use Google sign-in with signInWithPopup for now.
+
+2. Login and setup flow
+
+1. Splash screen, then a Login screen with one button: Continue with Google.
+2. After login, if the user has no profile yet, show a mandatory Setup screen. The user cannot reach any other screen until it is completed:
+   - Full name
+   - Username: unique, lowercase letters, digits and underscore only, 3 to 20 characters, live availability check, can be changed later
+   - Phone number: a fixed, non-editable “+91” prefix, followed by an input that accepts exactly 10 digits (digits only, first digit 6 to 9). Show inline validation.
+3. On save, create users/{uid} with: uid, name, username, usernameLower, phone (stored as +91XXXXXXXXXX), email, photoURL, userId (a unique random 12-digit numeric ID generated once and never changed), status (“active”), showOnline (true), showLastSeen (true), online, lastSeen, createdAt. Also create usernames/{usernameLower} and phones/{phone} index documents that point to the uid, so lookups work without exposing the whole users collection.
+4. The phone number is locked after setup. In Profile it is shown with a lock icon and a “Change Number” button. Tapping it asks for the new 10-digit number, then “Continue” creates a document in numberRequests with: uid, name, oldPhone, newPhone, status (“pending”), createdAt. Show “Request sent. Waiting for approval.” The number only changes when an admin later sets status to “approved”. When the app sees its own request as approved, it updates the phone and index documents. If rejected, show a message.
+
+3. Home screen
+
+- Top bar: app name, search icon.
+- Chat list sorted by latest message. Each row: avatar, contact name (the name the user saved), last message preview, time, unread count badge.
+- A floating plus button at the bottom right. It must be visible ONLY on the Home chat list, and hidden on every other screen.
+- Bottom tabs: Chats, Profile, Settings.
+- Empty state with a friendly message and a button to add a contact.
+
+4. Add contact
+
+- Tapping the plus button opens a Contacts screen with a top option “Add new contact” and the list of saved contacts below.
+- Add contact form: name (free text, the user can choose any name) and phone number (+91 fixed, 10 digits). On save, look up phones/{phone}. Save the contact under users/{uid}/contacts/{contactUid or phone}.
+- If the number is registered, the contact shows normally and tapping it opens the chat. If not registered, show “Not on ChatApp” next to the name and disable chatting.
+- The search bar on Home and Contacts can find people by saved name, by phone number, or by exact username (look up usernames/{usernameLower}).
+
+5. Chat screen (text only, no photos or videos)
+
+- Header: back button, avatar, contact name, and “online” or “last seen at ...” under the name. Hide these if the other person has turned off the related privacy setting.
+- Message bubbles: sent on the right, received on the left, with time on each bubble. Date separators. Auto-scroll to latest message. Input bar with a send button.
+- Message status icon in the bottom-right corner of each sent message, small and subtle, WhatsApp style. No popups or tabs on tap.
+  - Clock icon: message not yet written to the server (offline or pending)
+  - One grey tick: saved on the server
+  - Two grey ticks: delivered, meaning the receiver’s app is online and has received it. Mark delivered from the receiver’s client as soon as it receives the message while open or in background.
+  - Two blue ticks: read, meaning the receiver opened that chat and saw the message
+  - If the receiver’s data is off, the message stays at one tick, and automatically becomes two ticks when their app comes online again.
+- Update the sender’s online and lastSeen fields in users/{uid} using presence logic (on focus, on blur, on visibilitychange). Respect the showOnline and showLastSeen privacy toggles when displaying.
+
+6. Data model and privacy (very important)
+
+- Chat documents: chats/{chatId} where chatId is the two uids sorted and joined by an underscore. Fields: participants (array of the two uids), lastMessage, lastMessageAt, unread counts per user.
+- Messages: chats/{chatId}/messages/{messageId} with senderId, text, createdAt, status.
+- Every user’s data is separate. A user can read and write only chats where their uid is in participants, and only their own users/{uid} and users/{uid}/contacts documents. No user can ever see another user’s chats or contact list.
+- Also generate a complete firestore.rules file that enforces all of this, including: users can create only their own profile; username and phone index documents can be created only for oneself; messages can be created only by a participant as the sender; a user whose status is not “active” cannot write anything; config documents are read-only for everyone; numberRequests can be created only by the requesting user and read only by that user. Leave a clearly marked placeholder for an admin email that I will fill in later.
+
+7. Profile and Settings
+
+- Profile: photo from Google account, name (editable), username (editable, must stay unique), email (read-only), phone (locked), Change Number button, Log out.
+- Privacy: toggle Online Status (on/off), toggle Last Seen (on/off).
+
+8. Remote Config from admin (read-only in this app)
+
+- Listen live to the Firestore document config/app. Fields: appName, primaryColor, accentColor, theme (“dark”, “light” or “system”), maintenanceMode (bool), maintenanceMessage, registrationOpen (bool). Apply appName, colors and theme instantly across the whole app using CSS variables. If maintenanceMode is true, show a full-screen maintenance message. If registrationOpen is false, new users see “Registration is closed” after Google login. If the document does not exist, use sensible defaults.
+- Listen to the user’s own users/{uid}.status. If it is “disabled” show a full-screen “Your account is disabled” screen. If “blocked” show “Your account is blocked”. If the document is deleted, sign out and show “Account removed”. These screens have only a Log out button.
+
+9. Notifications from admin (free method)
+
+- Listen to the Firestore collection notifications, ordered by createdAt, with fields: title, message, type (“alert”, “update” or “normal”), createdAt. When a new one arrives that is newer than the user’s last seen notification, show it using the browser Notification API (ask permission once, politely) and also as an in-app banner. Alert is red with a warning icon, Update is blue with an arrow icon, Normal is grey with a bell icon. Add a Notifications list screen reachable from Settings. Store the last seen timestamp per user.
+
+10. Design
+
+The design must feel premium and calm like Netflix or WhatsApp, not loud or crowded.
+
+- Default dark theme: background #0F1115, surfaces #171A21, a subtle 1px border at 8% white. Light theme: background #F7F8FA. Primary color #25D366-style green by default, but always taken from CSS variables so remote config can change it.
+- Font: Inter from Google Fonts. Titles semi-bold, body 16px, line height 1.5.
+- Rounded corners 16px on cards, fully rounded message bubbles with one smaller corner on the tail side. 20px side padding on mobile. Tap targets at least 48px.
+- Soft 150 to 200 ms transitions, gentle fade and slide on screen changes. Skeleton loading rows. Friendly empty states and error messages.
+- Use Lucide icons. Make it perfect on small phone screens first and fine on tablets.
+- Handle the Android back button and safe areas.
+
+11. Code quality
+
+Clean folder structure (components, screens, hooks, lib), comments on the Firestore logic, no hard-coded secrets, and a short README with the steps to run, add Firebase keys, and deploy the Firestore rules.
+
+After the first version works, ask AI Studio for these one by one
+
+1. “Check every screen for spacing and alignment issues and fix them.”
+2. “Make sure all Firestore reads and writes match the security rules.”
+3. “Reduce Firestore reads by using limits and listeners only where needed.”

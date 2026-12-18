@@ -1,0 +1,6 @@
+{
+  "name": "ChatApp",
+  "description": "WhatsApp-style secure text chat app with Firebase and Admin Panel",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
